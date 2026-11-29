@@ -1,0 +1,250 @@
+:root {
+  font-family: "Segoe UI", sans-serif;
+  color: #e7edf0;
+  background: #101c24;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  --muted: #91a1aa;
+  --line: rgb(197 220 228 / 12%);
+  --mint: #a4edc0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 55% 8%, rgb(38 86 93 / 24%), transparent 44%),
+    #101c24;
+}
+
+button,
+a {
+  font: inherit;
+}
+
+.page-shell {
+  width: min(100% - 48px, 960px);
+  margin: 0 auto;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 88px;
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: #f2f6f7;
+  font-family: Manrope, sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  text-decoration: none;
+}
+.brand-mark {
+  display: grid;
+  width: 31px;
+  height: 31px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--mint);
+  color: #10242a;
+  font-size: 19px;
+}
+.local-badge,
+.health-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px 12px;
+  color: #bfd0d5;
+  font-size: 12px;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 12px rgb(164 237 192 / 55%);
+}
+.hero {
+  max-width: 730px;
+  padding: 90px 0 54px;
+}
+.eyebrow {
+  margin: 0 0 13px;
+  color: #92b8ae;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+h1,
+h2,
+.brand {
+  font-family: "Segoe UI", sans-serif;
+}
+h1 {
+  max-width: 720px;
+  margin: 0;
+  color: #f2f6f4;
+  font-size: clamp(36px, 6vw, 58px);
+  font-weight: 600;
+  letter-spacing: -0.055em;
+  line-height: 1.12;
+}
+.hero-copy {
+  max-width: 560px;
+  margin: 21px 0 0;
+  color: #9eafb5;
+  font-size: 16px;
+  line-height: 1.75;
+}
+.health-card {
+  max-width: 660px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: linear-gradient(145deg, rgb(33 51 60 / 80%), rgb(23 38 47 / 70%));
+  box-shadow: 0 22px 80px rgb(0 0 0 / 12%);
+}
+.card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px 26px 20px;
+}
+.card-heading .eyebrow {
+  margin-bottom: 7px;
+}
+h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.health-pill {
+  border-color: rgb(164 237 192 / 20%);
+  color: var(--mint);
+  white-space: nowrap;
+}
+.health-pill--checking .status-dot {
+  background: #e9c779;
+  box-shadow: none;
+}
+.health-pill--unavailable {
+  border-color: rgb(249 137 126 / 22%);
+  color: #ffad9f;
+}
+.health-pill--unavailable .status-dot {
+  background: #ff8e7f;
+  box-shadow: none;
+}
+.service-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-top: 1px solid var(--line);
+  padding: 19px 26px;
+}
+.service-icon {
+  display: grid;
+  width: 39px;
+  height: 39px;
+  place-items: center;
+  border: 1px solid rgb(164 237 192 / 14%);
+  border-radius: 10px;
+  background: rgb(164 237 192 / 6%);
+  color: var(--mint);
+  font-size: 10px;
+  font-weight: 700;
+}
+.service-copy {
+  display: grid;
+  gap: 4px;
+}
+.service-copy strong {
+  color: #e8eff0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.service-copy span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.service-status {
+  margin-left: auto;
+  color: #a9ddba;
+  font-size: 12px;
+}
+.dependency-note {
+  border-top: 1px solid var(--line);
+  padding: 14px 26px;
+  color: #93aaa9;
+  font-size: 11px;
+}
+.dependency-note--error {
+  color: #ffad9f;
+}
+code {
+  border-radius: 4px;
+  background: rgb(0 0 0 / 20%);
+  padding: 2px 5px;
+  color: #f4c994;
+}
+.page-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 58px;
+  padding: 18px 0 28px;
+  border-top: 1px solid var(--line);
+  color: #71838b;
+  font-size: 11px;
+}
+
+@media (max-width: 560px) {
+  .page-shell {
+    width: min(100% - 32px, 960px);
+  }
+  .topbar {
+    height: 72px;
+  }
+  .local-badge {
+    padding: 7px 9px;
+    font-size: 10px;
+  }
+  .hero {
+    padding: 67px 0 42px;
+  }
+  .hero-copy {
+    font-size: 14px;
+  }
+  .card-heading,
+  .service-row {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+  .dependency-note {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+  .page-footer {
+    flex-direction: column;
+    margin-top: 42px;
+  }
+}

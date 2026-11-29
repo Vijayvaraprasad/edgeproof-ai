@@ -1,0 +1,40 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      EDGE_ENVIRONMENT: development
+      EDGE_LOG_LEVEL: INFO
+      EDGE_DATABASE_URL: sqlite:////app/data/edgeproof.db
+      EDGE_OLLAMA_BASE_URL: http://host.docker.internal:11434
+      EDGE_AGENT_APPROVAL_TOKEN: ${EDGE_AGENT_APPROVAL_TOKEN:-}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - edgeproof-data:/app/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    environment:
+      VITE_API_PROXY_TARGET: http://api:8000
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  edgeproof-data:

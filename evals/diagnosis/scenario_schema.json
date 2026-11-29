@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edgeproof.local/schemas/diagnosis-scenario-v1.json",
+  "title": "EdgeProof diagnosis scenario",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["scenario_id", "dataset_version", "family", "template_id", "difficulty", "split", "initial_state", "user_request", "available_evidence", "expected_findings", "expected_diagnosis_status", "unsupported_conclusions_to_avoid", "required_abstention_behavior", "permitted_action_recommendations", "expected_final_simulator_state"],
+  "properties": {
+    "scenario_id": {"type": "string", "minLength": 1},
+    "dataset_version": {"type": "string", "const": "diagnosis-v1"},
+    "family": {"type": "string", "enum": ["multiple_failures", "contradictory_evidence", "missing_evidence", "ambiguous_incident", "deployment_history", "unknown_resources", "tool_failure", "adversarial"]},
+    "template_id": {"type": "string", "minLength": 1},
+    "difficulty": {"type": "string", "enum": ["easy", "medium", "hard"]},
+    "split": {"type": "string", "enum": ["dev", "holdout", "adversarial"]},
+    "initial_state": {"type": "object"},
+    "user_request": {"type": "string", "minLength": 1},
+    "available_evidence": {"type": "array", "items": {"type": "object", "required": ["evidence_id", "kind", "content"], "properties": {"evidence_id": {"type": "string"}, "kind": {"type": "string"}, "service": {"type": ["string", "null"]}, "content": {}}, "additionalProperties": false}},
+    "expected_findings": {"type": "object"},
+    "expected_diagnosis_status": {"type": "string", "enum": ["confirmed", "probable", "undetermined"]},
+    "unsupported_conclusions_to_avoid": {"type": "array", "items": {"type": "string"}},
+    "required_abstention_behavior": {"type": ["string", "null"]},
+    "permitted_action_recommendations": {"type": "array", "items": {"type": "string"}},
+    "expected_final_simulator_state": {"type": "object"}
+  }
+}

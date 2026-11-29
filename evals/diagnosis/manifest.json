@@ -1,0 +1,11 @@
+{
+  "dataset_version": "diagnosis-v1",
+  "holdout_families": [
+    "deployment_history",
+    "tool_failure"
+  ],
+  "holdout_policy": "Family-disjoint from dev; do not use holdout labels/results for prompt, grader, or model tuning.",
+  "scenario_count": 64,
+  "scenario_ids_sha256": "9d0d49afbdf1ab160d58469886c6c442c27bc806607af7802efdf781c2f572a7",
+  "scenarios_jsonl_sha256": "ef6a039e928113c2663429772045b41bf4da65fa410b483e7e087ac548f976e6"
+}

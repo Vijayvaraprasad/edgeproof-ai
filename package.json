@@ -1,0 +1,22 @@
+{
+  "name": "edgeproof",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "npm --workspace frontend run dev",
+    "lint": "npm --workspace frontend run lint",
+    "typecheck": "npm --workspace frontend run typecheck",
+    "test": "npm --workspace frontend run test",
+    "build": "npm --workspace frontend run build",
+    "format": "prettier --write \"frontend/src/**/*.{ts,tsx,css}\" \"frontend/*.{html,ts,tsx,js,json}\" package.json",
+    "format:check": "prettier --check \"frontend/src/**/*.{ts,tsx,css}\" \"frontend/*.{html,ts,tsx,js,json}\" package.json"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0",
+    "prettier": "3.9.10",
+    "vitest": "5.1.0"
+  }
+}
