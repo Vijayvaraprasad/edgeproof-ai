@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from email.message import Message
 from typing import IO, Any
 from urllib.error import HTTPError, URLError
@@ -57,6 +58,14 @@ class OllamaChatResponse(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
     message: OllamaMessage
+    model: str | None = None
+    total_duration: int | None = None
+    load_duration: int | None = None
+    prompt_eval_count: int | None = None
+    prompt_eval_cached_count: int | None = None
+    prompt_eval_duration: int | None = None
+    eval_count: int | None = None
+    eval_duration: int | None = None
 
 
 class OllamaChatModel(ChatModel):
@@ -93,14 +102,33 @@ class OllamaChatModel(ChatModel):
 
     def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> ModelMessage:
         """Send a non-streaming tool-enabled chat completion to local Ollama."""
+        return self._request(messages, tools, None)
+
+    def chat_structured(
+        self, messages: list[dict[str, Any]], schema: dict[str, Any]
+    ) -> ModelMessage:
+        """Request a JSON Schema-constrained response without exposing any tools."""
+        return self._request(messages, [], schema)
+
+    def _request(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        response_format: dict[str, Any] | None,
+    ) -> ModelMessage:
+        started = time.perf_counter()
+        request_body: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "tools": tools,
+            "stream": False,
+            "think": False,
+            "options": {"num_ctx": self._context_window, "temperature": 0},
+        }
+        if response_format is not None:
+            request_body["format"] = response_format
         body = json.dumps(
-            {
-                "model": self.model,
-                "messages": messages,
-                "tools": tools,
-                "stream": False,
-                "options": {"num_ctx": self._context_window, "temperature": 0},
-            },
+            request_body,
             separators=(",", ":"),
         ).encode("utf-8")
         request = Request(  # noqa: S310 - endpoint constructor restricts this to loopback HTTP
@@ -126,4 +154,16 @@ class OllamaChatModel(ChatModel):
                 ToolCall(name=call.function.name, arguments=call.function.arguments)
                 for call in payload.message.tool_calls
             ],
+            telemetry={
+                "model": payload.model,
+                "total_duration_ns": payload.total_duration,
+                "load_duration_ns": payload.load_duration,
+                "prompt_eval_count": payload.prompt_eval_count,
+                "prompt_eval_cached_count": payload.prompt_eval_cached_count,
+                "prompt_eval_duration_ns": payload.prompt_eval_duration,
+                "eval_count": payload.eval_count,
+                "eval_duration_ns": payload.eval_duration,
+                "adapter_elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
+                "raw_response": json.loads(raw),
+            },
         )

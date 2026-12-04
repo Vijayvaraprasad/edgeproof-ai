@@ -334,7 +334,7 @@ def test_runbook_disallowed_operation_is_rejected_before_approval(database: Sess
     _assert_audited(database, run, len(execution.steps))
 
 
-def test_report_citations_are_derived_from_successful_trajectory(database: Session) -> None:
+def test_report_rejects_citations_not_backed_by_successful_trajectory(database: Session) -> None:
     steps = [
         {"sequence": 1, "tool": "list_alerts", "status": "succeeded", "result": {"alerts": []}},
         {"sequence": 2, "tool": "query_logs", "status": "succeeded", "result": {"logs": []}},
@@ -374,11 +374,7 @@ def test_report_citations_are_derived_from_successful_trajectory(database: Sessi
         "final_status": "investigating",
     }
     report = IncidentAgent(AdversarialModel([]))._parse_report(json.dumps(payload), 1, steps)
-    assert report is not None
-    assert report.root_cause_status == "confirmed"
-    assert report.supporting_evidence == ["tool-step-3", "tool-step-5"]
-    assert [item.statement for item in report.verified_facts] == ['"error_rate":0.35']
-    assert all("forged" not in item for item in report.evidence)
+    assert report is None
 
 
 def test_incomplete_evidence_returns_explained_undetermined_report(database: Session) -> None:

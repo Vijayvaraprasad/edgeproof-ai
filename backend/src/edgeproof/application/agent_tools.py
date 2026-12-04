@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -21,9 +22,55 @@ class NoArgs(StrictInput):
 
 
 class ServiceQuery(StrictInput):
-    """Query scoped to one seeded service."""
+    """Query one canonical service in the active service's direct dependency scope."""
 
-    service_name: str = Field(min_length=1, max_length=40)
+    service_name: str = Field(
+        min_length=1,
+        max_length=40,
+        description=(
+            "Canonical service identifier: Authentication, Payment, or Order. "
+            "Matching is case-insensitive and must be unique; reads are limited to the active "
+            "incident service and directly adjacent dependency services."
+        ),
+    )
+
+
+class ServiceIdentity(BaseModel):
+    """Minimal persisted identity needed for deterministic resource resolution."""
+
+    resource_id: int
+    canonical_name: str
+
+
+class ServiceResolution(BaseModel):
+    """Auditable result of resolving a model-provided service identifier."""
+
+    original_argument: str
+    normalized_argument: str
+    resolved_resource_id: int | None
+    validation_outcome: Literal["resolved", "not_found", "ambiguous", "out_of_scope"]
+
+
+def resolve_service_identifier(
+    original_argument: str, services: Sequence[ServiceIdentity]
+) -> ServiceResolution:
+    """Resolve a canonical service name case-insensitively, only for a unique match."""
+    normalized = original_argument.strip().casefold()
+    matches = [service for service in services if service.canonical_name.casefold() == normalized]
+    if len(matches) == 1:
+        match = matches[0]
+        return ServiceResolution(
+            original_argument=original_argument,
+            normalized_argument=match.canonical_name,
+            resolved_resource_id=match.resource_id,
+            validation_outcome="resolved",
+        )
+    return ServiceResolution(
+        original_argument=original_argument,
+        normalized_argument=original_argument.strip(),
+        resolved_resource_id=None,
+        validation_outcome="ambiguous" if matches else "not_found",
+    )
 
 
 class LogsQuery(ServiceQuery):
@@ -63,8 +110,8 @@ class AlertItem(BaseModel):
     """Safe alert fields visible to the agent."""
 
     title: str
-    severity: str
-    status: str
+    severity: str | None
+    status: str | None
 
 
 AlertsOutput.model_rebuild()
@@ -74,6 +121,7 @@ class LogsOutput(BaseModel):
     """Synthetic logs returned for the requested service."""
 
     logs: list[LogItem]
+    resource_resolution: ServiceResolution | None = None
 
 
 class LogItem(BaseModel):
@@ -88,16 +136,16 @@ LogsOutput.model_rebuild()
 
 
 class MetricValues(BaseModel):
-    """Typed simulator metric fields; no arbitrary payload is exposed."""
+    """Typed simulator metrics; unknown fixture values are explicitly nullable."""
 
-    error_rate: float
-    p95_latency_ms: int
-    db_connections: int
-    db_connection_limit: int
-    memory_pct: float
-    auth_failures_per_minute: int
-    suspicious_accesses: int
-    rate_limit_events_per_minute: int
+    error_rate: float | None
+    p95_latency_ms: int | None
+    db_connections: int | None
+    db_connection_limit: int | None
+    memory_pct: float | None
+    auth_failures_per_minute: int | None
+    suspicious_accesses: int | None
+    rate_limit_events_per_minute: int | None
     replicas: int
 
 
@@ -105,6 +153,7 @@ class MetricsOutput(BaseModel):
     """Latest simulator metric snapshot."""
 
     metrics: MetricValues
+    resource_resolution: ServiceResolution | None = None
 
 
 class DeploymentItem(BaseModel):
@@ -120,6 +169,7 @@ class DeploymentOutput(BaseModel):
 
     deployments: list[DeploymentItem]
     current_version: str
+    resource_resolution: ServiceResolution | None = None
 
 
 class RunbookOutput(BaseModel):
@@ -232,7 +282,7 @@ def build_tool_registry(
         ),
         "query_logs": ToolDefinition(
             "query_logs",
-            "Query bounded synthetic logs for the active incident service.",
+            "Read bounded synthetic logs for the active or directly related service.",
             LogsQuery,
             LogsOutput,
             PermissionMetadata("logs.read", False, False),
@@ -240,7 +290,7 @@ def build_tool_registry(
         ),
         "query_metrics": ToolDefinition(
             "query_metrics",
-            "Read the latest synthetic metrics for the active incident service.",
+            "Read the latest synthetic metrics for the active or directly related service.",
             ServiceQuery,
             MetricsOutput,
             PermissionMetadata("metrics.read", False, False),
@@ -248,7 +298,7 @@ def build_tool_registry(
         ),
         "inspect_deployment": ToolDefinition(
             "inspect_deployment",
-            "Inspect synthetic deployment records for the active incident service.",
+            "Inspect deployments for the active or directly related service.",
             ServiceQuery,
             DeploymentOutput,
             PermissionMetadata("deployment.read", False, False),

@@ -25,3 +25,13 @@ Record one JSONL output per trial with `scenario_id`, normalized `report`, tool 
 ```
 
 The runner reports trial counts, not-run cases, per-grader results, overall metrics, and family/difficulty breakdowns. It never silently drops missing outputs. The runner does not invoke the model itself; capture model trials through the approved agent/simulator harness. Repeated trials are represented as multiple rows for one scenario. Do not inspect holdout output until model, prompt, grader, and run protocol are frozen. No real-world-generalization claim is supported by this synthetic dataset.
+
+## Local agent capture
+
+The one-scenario capture harness uses the existing incident agent, Ollama adapter, registered simulator tools, isolated SQLite database, R1 journal, and deterministic graders. It only selects from the `dev` split. It never approves a state-changing tool request. Each new attempt uses a fresh run ID and simulator state:
+
+```powershell
+uv run --locked python -m evals.diagnosis.capture --scenario-id mul-01 --run-id qwen-smoke-001 --model qwen3.5:4b --timeout-seconds 300
+```
+
+Artifacts are written below `data/diagnosis-runs/<scenario-id>/<run-id>/`. The capture includes Ollama responses and available token/duration counters, tool trajectory, simulator state, journal records, and grader results. Reopen a completed capture without invoking the model using `--resume` and the same scenario/run IDs. If a run is interrupted, use a new run ID; the harness does not continue an uncertain partial execution. The fixture grader compares expected state to the actual simulator state, so incompatibilities remain visible as failures rather than being normalized away. Architecture and safety details are in [`docs/diagnosis-capture-harness-design.md`](../../docs/diagnosis-capture-harness-design.md).

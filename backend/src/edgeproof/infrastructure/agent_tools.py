@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -21,11 +21,18 @@ from edgeproof.application.agent_tools import (
     MetricValues,
     RunbookOutput,
     RunbookQuery,
+    ServiceIdentity,
     ServiceQuery,
+    ServiceResolution,
     SimulatedActionInput,
     VerificationOutput,
+    resolve_service_identifier,
 )
-from edgeproof.application.errors import SimulatorDatabaseUnavailable
+from edgeproof.application.errors import (
+    EvidenceUnavailableError,
+    ResourceResolutionError,
+    SimulatorDatabaseUnavailable,
+)
 from edgeproof.application.simulator import create_scenario, perform_action
 from edgeproof.infrastructure.audit_journal import AuditJournal, JournalUnavailable
 from edgeproof.infrastructure.models import (
@@ -36,6 +43,7 @@ from edgeproof.infrastructure.models import (
     MetricSnapshot,
     Runbook,
     Service,
+    ServiceDependency,
     User,
 )
 
@@ -51,26 +59,69 @@ class SqlAlchemySimulatorToolBackend:
         request_id: str = "local-untracked",
         actor: str = "approved-agent",
         action_authorized: bool = False,
+        unavailable_evidence_sources: frozenset[str] = frozenset(),
     ) -> None:
         self._session = session
         self._journal = journal
         self._request_id = request_id
         self._actor = actor
         self._action_authorized = action_authorized
+        self._unavailable_evidence_sources = unavailable_evidence_sources
 
     def _incident_service(
         self, incident_id: int, service_name: str | None = None
-    ) -> tuple[Incident, Service]:
+    ) -> tuple[Incident, Service, ServiceResolution | None]:
         incident = self._session.get(Incident, incident_id)
         if incident is None:
             raise ValueError("incident not found")
         service = incident.service
-        if service_name is not None and service.name != service_name:
-            raise ValueError("tool scope is limited to the active incident service")
-        return incident, service
+        if service_name is None:
+            return incident, service, None
+        identities = [
+            ServiceIdentity(resource_id=row.id, canonical_name=row.name)
+            for row in self._session.scalars(select(Service)).all()
+        ]
+        resolution = resolve_service_identifier(service_name, identities)
+        if resolution.validation_outcome != "resolved":
+            raise ResourceResolutionError(
+                "service identifier did not resolve to exactly one simulator service",
+                resolution.model_dump(mode="json"),
+            )
+        resolved = next(
+            row
+            for row in self._session.scalars(select(Service)).all()
+            if row.id == resolution.resolved_resource_id
+        )
+        dependency_edges = self._session.scalars(
+            select(ServiceDependency).where(
+                or_(
+                    ServiceDependency.source_service_id == service.id,
+                    ServiceDependency.target_service_id == service.id,
+                )
+            )
+        ).all()
+        related_service_ids = {service.id}
+        for edge in dependency_edges:
+            related_service_ids.add(
+                edge.target_service_id
+                if edge.source_service_id == service.id
+                else edge.source_service_id
+            )
+        if resolved.id not in related_service_ids:
+            resolution.validation_outcome = "out_of_scope"
+            raise ResourceResolutionError(
+                "resolved service is outside the active incident scope",
+                resolution.model_dump(mode="json"),
+            )
+        return incident, resolved, resolution
+
+    def _require_evidence_source(self, source: str) -> None:
+        if source in self._unavailable_evidence_sources:
+            raise EvidenceUnavailableError(source)
 
     def list_alerts(self, incident_id: int) -> AlertsOutput:
-        incident, _ = self._incident_service(incident_id)
+        incident, _, _ = self._incident_service(incident_id)
+        self._require_evidence_source("alerts")
         rows = self._session.scalars(select(Alert).where(Alert.incident_id == incident.id)).all()
         return AlertsOutput(
             alerts=[
@@ -79,19 +130,25 @@ class SqlAlchemySimulatorToolBackend:
         )
 
     def query_logs(self, incident_id: int, query: LogsQuery) -> LogsOutput:
-        incident, _service = self._incident_service(incident_id, query.service_name)
+        incident, _service, resolution = self._incident_service(incident_id, query.service_name)
+        self._require_evidence_source("logs")
         rows = self._session.scalars(
             select(LogEvent)
-            .where(LogEvent.incident_id == incident.id)
+            .where(
+                LogEvent.incident_id == incident.id,
+                LogEvent.service_id == _service.id,
+            )
             .order_by(LogEvent.id.desc())
             .limit(query.limit)
         ).all()
         return LogsOutput(
-            logs=[LogItem(level=row.level, source=row.source, message=row.message) for row in rows]
+            logs=[LogItem(level=row.level, source=row.source, message=row.message) for row in rows],
+            resource_resolution=resolution,
         )
 
     def query_metrics(self, incident_id: int, query: ServiceQuery) -> MetricsOutput:
-        incident, service = self._incident_service(incident_id, query.service_name)
+        incident, service, resolution = self._incident_service(incident_id, query.service_name)
+        self._require_evidence_source("metrics")
         row = self._session.scalar(
             select(MetricSnapshot)
             .where(
@@ -119,11 +176,13 @@ class SqlAlchemySimulatorToolBackend:
                 suspicious_accesses=row.suspicious_accesses,
                 rate_limit_events_per_minute=row.rate_limit_events_per_minute,
                 replicas=service.replicas,
-            )
+            ),
+            resource_resolution=resolution,
         )
 
     def inspect_deployment(self, incident_id: int, query: ServiceQuery) -> DeploymentOutput:
-        _, service = self._incident_service(incident_id, query.service_name)
+        _, service, resolution = self._incident_service(incident_id, query.service_name)
+        self._require_evidence_source("deployments")
         rows = self._session.scalars(
             select(Deployment)
             .where(Deployment.service_id == service.id)
@@ -136,9 +195,11 @@ class SqlAlchemySimulatorToolBackend:
                 for row in rows
             ],
             current_version=service.current_version,
+            resource_resolution=resolution,
         )
 
     def get_runbook(self, query: RunbookQuery) -> RunbookOutput:
+        self._require_evidence_source("runbook")
         row = self._session.scalar(
             select(Runbook).where(Runbook.scenario_type == query.scenario_type.value)
         )
@@ -221,7 +282,13 @@ class SqlAlchemySimulatorToolBackend:
         )
 
     def verify_recovery(self, incident_id: int) -> VerificationOutput:
-        incident, service = self._incident_service(incident_id)
+        incident, service, _ = self._incident_service(incident_id)
+        if {"metrics", "runbook"} & self._unavailable_evidence_sources:
+            return VerificationOutput(
+                verified=False,
+                checks={"evidence_available": False},
+                incident_status=incident.status,
+            )
         runbook = self._session.scalar(
             select(Runbook).where(Runbook.scenario_type == incident.scenario_type)
         )
@@ -247,12 +314,15 @@ class SqlAlchemySimulatorToolBackend:
             ("rate_limit_events_per_minute_max", "rate_limit_events_per_minute"),
         ):
             if key in criteria:
-                checks[key] = getattr(metric, max_field) <= criteria[key]
+                value = getattr(metric, max_field)
+                checks[key] = value is not None and value <= criteria[key]
         if "replicas_min" in criteria:
             checks["replicas_min"] = service.replicas >= criteria["replicas_min"]
         if criteria.get("db_connections_below_limit"):
             checks["db_connections_below_limit"] = (
-                metric.db_connections < metric.db_connection_limit
+                metric.db_connections is not None
+                and metric.db_connection_limit is not None
+                and metric.db_connections < metric.db_connection_limit
             )
         if "blocked_ip" in criteria:
             blocked = self._session.scalar(

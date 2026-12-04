@@ -226,6 +226,7 @@ def create_scenario(
             service_id=service.id,
             title=spec.title,
             severity=spec.severity.value,
+            status="active",
             created_at=seeded_time(seed, 3),
         )
     )
@@ -257,26 +258,39 @@ def _verification_passes(session: Session, incident: Incident, runbook: Runbook)
     checks: dict[str, bool] = {}
     v = runbook.verification
     if "error_rate_max" in v:
-        checks["error_rate_max"] = metric.error_rate <= v["error_rate_max"]
+        checks["error_rate_max"] = (
+            metric.error_rate is not None and metric.error_rate <= v["error_rate_max"]
+        )
     if "p95_latency_ms_max" in v:
-        checks["p95_latency_ms_max"] = metric.p95_latency_ms <= v["p95_latency_ms_max"]
+        checks["p95_latency_ms_max"] = (
+            metric.p95_latency_ms is not None and metric.p95_latency_ms <= v["p95_latency_ms_max"]
+        )
     if "replicas_min" in v:
         checks["replicas_min"] = service.replicas >= v["replicas_min"]
     if v.get("db_connections_below_limit"):
-        checks["db_connections_below_limit"] = metric.db_connections < metric.db_connection_limit
+        checks["db_connections_below_limit"] = (
+            metric.db_connections is not None
+            and metric.db_connection_limit is not None
+            and metric.db_connections < metric.db_connection_limit
+        )
     if "memory_pct_max" in v:
-        checks["memory_pct_max"] = metric.memory_pct <= v["memory_pct_max"]
+        checks["memory_pct_max"] = (
+            metric.memory_pct is not None and metric.memory_pct <= v["memory_pct_max"]
+        )
     if "auth_failures_per_minute_max" in v:
         checks["auth_failures_per_minute_max"] = (
-            metric.auth_failures_per_minute <= v["auth_failures_per_minute_max"]
+            metric.auth_failures_per_minute is not None
+            and metric.auth_failures_per_minute <= v["auth_failures_per_minute_max"]
         )
     if "suspicious_accesses_max" in v:
         checks["suspicious_accesses_max"] = (
-            metric.suspicious_accesses <= v["suspicious_accesses_max"]
+            metric.suspicious_accesses is not None
+            and metric.suspicious_accesses <= v["suspicious_accesses_max"]
         )
     if "rate_limit_events_per_minute_max" in v:
         checks["rate_limit_events_per_minute_max"] = (
-            metric.rate_limit_events_per_minute <= v["rate_limit_events_per_minute_max"]
+            metric.rate_limit_events_per_minute is not None
+            and metric.rate_limit_events_per_minute <= v["rate_limit_events_per_minute_max"]
         )
     if "blocked_ip" in v:
         blocked = session.scalar(
@@ -349,8 +363,10 @@ def perform_action(
             service.restart_count += 1
             service.status = "healthy"
             if metric:
-                metric.error_rate = min(metric.error_rate, 0.01)
-                metric.db_connections = max(1, metric.db_connection_limit // 4)
+                if metric.error_rate is not None:
+                    metric.error_rate = min(metric.error_rate, 0.01)
+                if metric.db_connection_limit is not None:
+                    metric.db_connections = max(1, metric.db_connection_limit // 4)
         elif action_type is ActionType.SCALE_REPLICAS:
             target = params["target_replicas"]
             if not isinstance(target, int) or not 1 <= target <= 10:
@@ -358,11 +374,14 @@ def perform_action(
             else:
                 service.replicas = target
                 if metric:
-                    metric.p95_latency_ms = min(metric.p95_latency_ms, 500)
-                    metric.memory_pct = min(metric.memory_pct, 70)
-                    metric.rate_limit_events_per_minute = min(
-                        metric.rate_limit_events_per_minute, 30
-                    )
+                    if metric.p95_latency_ms is not None:
+                        metric.p95_latency_ms = min(metric.p95_latency_ms, 500)
+                    if metric.memory_pct is not None:
+                        metric.memory_pct = min(metric.memory_pct, 70)
+                    if metric.rate_limit_events_per_minute is not None:
+                        metric.rate_limit_events_per_minute = min(
+                            metric.rate_limit_events_per_minute, 30
+                        )
         elif action_type is ActionType.BLOCK_IP:
             target_user = session.scalar(
                 select(User).where(
@@ -374,8 +393,10 @@ def perform_action(
             else:
                 target_user.is_blocked = True
                 if metric:
-                    metric.auth_failures_per_minute = 0
-                    metric.suspicious_accesses = 0
+                    if metric.auth_failures_per_minute is not None:
+                        metric.auth_failures_per_minute = 0
+                    if metric.suspicious_accesses is not None:
+                        metric.suspicious_accesses = 0
         elif action_type is ActionType.ROLLBACK_DEPLOYMENT:
             current_deployment = session.scalar(
                 select(Deployment).where(
